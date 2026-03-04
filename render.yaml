@@ -1,0 +1,6 @@
+services:
+  - type: web
+    name: yolov26-detector
+    runtime: docker
+    plan: free
+    autoDeploy: true

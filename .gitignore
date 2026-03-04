@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.venv/
+media/uploads/*
+media/results/*
+!media/uploads/.gitkeep
+!media/results/.gitkeep
+*.log
+run.pids
+sample.jpg
+yolo26n.pt
