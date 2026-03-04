@@ -5,6 +5,7 @@ import uuid
 from pathlib import Path
 
 import cv2
+import numpy as np
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -22,6 +23,7 @@ for p in (UPLOAD_DIR, RESULT_DIR):
 
 ALLOWED_SUFFIXES = {".jpg", ".jpeg", ".png", ".bmp", ".webp"}
 MAX_FILE_BYTES = 10 * 1024 * 1024
+MAX_SIDE = 1280
 
 app = FastAPI(title="YOLOv26 Detector")
 app.mount("/media", StaticFiles(directory=str(MEDIA_DIR)), name="media")
@@ -32,6 +34,11 @@ templates = Jinja2Templates(directory=str(BASE_DIR / "app" / "templates"))
 @app.get("/", response_class=HTMLResponse)
 async def index(request: Request) -> HTMLResponse:
     return templates.TemplateResponse("index.html", {"request": request})
+
+
+@app.on_event("startup")
+async def startup_event() -> None:
+    detector.warmup()
 
 
 @app.post("/api/detect")
@@ -55,7 +62,15 @@ async def detect_image(
     upload_path = UPLOAD_DIR / f"{uid}{suffix}"
     result_path = RESULT_DIR / f"{uid}.jpg"
 
-    upload_path.write_bytes(data)
+    arr = np.frombuffer(data, dtype=np.uint8)
+    image = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+    if image is None:
+        raise HTTPException(status_code=400, detail="Unable to decode image")
+    h, w = image.shape[:2]
+    if max(h, w) > MAX_SIDE:
+        scale = MAX_SIDE / float(max(h, w))
+        image = cv2.resize(image, (int(w * scale), int(h * scale)), interpolation=cv2.INTER_AREA)
+    cv2.imwrite(str(upload_path), image)
 
     try:
         output = detector.detect(upload_path, conf=conf)
